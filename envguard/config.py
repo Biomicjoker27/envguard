@@ -37,6 +37,10 @@ DEFAULT_IGNORE_GLOBS: list[str] = [
     "**/Google/Chrome/User Data/Default/Code Cache/**",
     "**/Google/Chrome/User Data/Default/GPUCache/**",
     "**/Google/Chrome/User Data/Default/Sessions/**",
+    "**/Google/Chrome/User Data/Default/Network/**",
+    "**/Google/Chrome/User Data/Default/Cookies*",
+    "**/Google/Chrome/User Data/Default/TransportSecurity*",
+    "**/Google/Chrome/User Data/Default/Reporting and NEL*",
     "**/Microsoft/Edge/User Data/Default/Local Storage/**",
     "**/Microsoft/Edge/User Data/Default/Cache/**",
     "**/Microsoft/Edge/User Data/Default/Code Cache/**",
@@ -53,6 +57,7 @@ DEFAULT_ALLOWLIST: list[str] = [
     "chrome", "chrome.exe",
     "msedge", "msedge.exe",
     "firefox", "firefox.exe",
+    "antitheftd", "antitheftd.exe",
 ]
 
 
