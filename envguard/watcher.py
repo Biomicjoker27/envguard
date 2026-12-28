@@ -175,4 +175,85 @@ class EnvGuardWatcher:
         return snap
 
     def _polling_loop(self) -> None:
-        """Background loop that detects changes (incl. pure reads) between events.
+        """Background loop that detects changes (incl. pure reads) between events."""
+        interval = max(0.5, float(getattr(self.config, "polling_interval", 2.0)))
+        previous = self._snapshot_mtimes()
+        while not self._stop_flag:
+            time.sleep(interval)
+            if self._stop_flag:
+                break
+            current = self._snapshot_mtimes()
+            for path, meta in current.items():
+                prev = previous.get(path)
+                if prev != meta:
+                    self._handle_path(path, "accessed")
+            previous = current
+
+    def start(self) -> None:
+        """Start the watchdog observer and the polling fallback thread."""
+        roots = self.config.resolve_watch_roots()
+        if not roots:
+            raise RuntimeError("No watch roots resolved from the current configuration.")
+
+        try:
+            from watchdog.events import FileSystemEventHandler  # type: ignore
+            from watchdog.observers import Observer  # type: ignore
+        except ImportError as exc:  # pragma: no cover - watchdog is a declared dependency
+            raise RuntimeError("The 'watchdog' package is required to run `envguard watch`.") from exc
+
+        class _Handler(FileSystemEventHandler):
+            """Adapt watchdog events into EnvGuard's path-based handler."""
+
+            def on_created(self, event):  # type: ignore[override]
+                if not event.is_directory:
+                    self._watcher._handle_path(event.src_path, "created")
+
+            def on_modified(self, event):  # type: ignore[override]
+                if not event.is_directory:
+                    self._watcher._handle_path(event.src_path, "modified")
+
+            def on_deleted(self, event):  # type: ignore[override]
+                if not event.is_directory:
+                    self._watcher._handle_path(event.src_path, "deleted")
+
+            def on_moved(self, event):  # type: ignore[override]
+                if not event.is_directory:
+                    self._watcher._handle_path(event.dest_path, "moved")
+
+            def on_closed(self, event):  # type: ignore[override]
+                if not event.is_directory:
+                    self._watcher._handle_path(event.src_path, "accessed")
+
+        handler = _Handler()
+        handler._watcher = self  # type: ignore[attr-defined]
+
+        self._observer = Observer()
+        for root in roots:
+            root_path = Path(root)
+            if root_path.exists():
+                self._observer.schedule(handler, str(root_path), recursive=True)
+
+        self._observer.start()
+
+        import threading
+        self._poll_thread = threading.Thread(target=self._polling_loop, name="envguard-poll", daemon=True)
+        self._poll_thread.start()
+
+    def run(self) -> None:
+        """Start monitoring and block until interrupted (Ctrl+C / SIGTERM)."""
+        self.start()
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            self.stop()
+
+    def stop(self) -> None:
+        """Stop the observer and polling thread cleanly."""
+        self._stop_flag = True
+        if self._observer is not None:
+            try:
+                self._observer.stop()
+                self._observer.join(timeout=5)
+            except Exception:
+                pass

@@ -141,3 +141,89 @@ class Config:
             expanded = os.path.expanduser(glob_pattern)
             if fnmatch.fnmatch(normalized, expanded):
                 return True
+
+            leaf = expanded.split("/")[-1].strip("*")
+            if leaf and leaf in parts:
+                return True
+        return False
+
+    def resolve_watch_roots(self) -> list[str]:
+        """Derive directories the filesystem observer must watch from the patterns."""
+        roots: set[str] = set()
+        for pattern in self.watch_patterns:
+            expanded = os.path.expanduser(pattern)
+            if "**" in expanded:
+                base = expanded.split("**", 1)[0].rstrip("/\\") or os.curdir
+            else:
+                base = os.path.dirname(expanded) or os.curdir
+            roots.add(os.path.normpath(base))
+        filtered = [r for r in roots if not self.is_ignored(r)]
+        return filtered
+
+
+def expand_paths(config: dict[str, Any]) -> dict[str, Any]:
+    """Recursively expand ``~`` and environment variables in string values."""
+    result: dict[str, Any] = {}
+    for key, value in config.items():
+        if isinstance(value, str):
+            result[key] = os.path.expandvars(os.path.expanduser(value))
+        elif isinstance(value, list):
+            result[key] = [
+                os.path.expandvars(os.path.expanduser(v)) if isinstance(v, str) else v for v in value
+            ]
+        elif isinstance(value, dict):
+            result[key] = expand_paths(value)
+        else:
+            result[key] = value
+    return result
+
+
+def _read_raw(path: Path) -> dict[str, Any]:
+    """Read a YAML or JSON config file and return a plain dict."""
+    raw = path.read_text(encoding="utf-8")
+    if path.suffix.lower() == ".json":
+        return json.loads(raw)
+    try:
+        import yaml  # type: ignore
+    except ImportError as exc:  # pragma: no cover - PyYAML is a declared dependency
+        raise RuntimeError(
+            "PyYAML is required to read YAML config files. Install dependencies with 'pip install -e .'."
+        ) from exc
+    data = yaml.safe_load(raw)
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"Config file {path} must contain a mapping at the top level.")
+    return data
+
+
+def save_default_config(path: Path) -> Path:
+    """Write a fresh default configuration to *path* and return the path."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = default_config()
+    if path.suffix.lower() == ".json":
+        path.write_text(json.dumps(data, indent=2, sort_keys=False), encoding="utf-8")
+    else:
+        try:
+            import yaml  # type: ignore
+        except ImportError as exc:  # pragma: no cover
+            raise RuntimeError("PyYAML is required to write a YAML config file.") from exc
+        path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+def load_config(path: str | os.PathLike[str] | None = None) -> Config:
+    """Load configuration from *path* (YAML/JSON), applying path expansion."""
+    cfg_path = Path(path) if path is not None else DEFAULT_CONFIG_PATH
+    if cfg_path.exists():
+        data = _read_raw(cfg_path)
+    else:
+        if path is not None:
+            raise FileNotFoundError(f"Config file not found: {cfg_path}")
+        data = default_config()
+
+    data = expand_paths(data)
+    known = {f.name for f in Config.__dataclass_fields__.values()}
+    filtered = {k: v for k, v in data.items() if k in known}
+    return Config(**filtered)
