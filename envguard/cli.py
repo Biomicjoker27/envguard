@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Sequence
 
 from . import __app_name__, __version__
+from .autostart import autostart_status, install_autostart, uninstall_autostart
 from .config import DEFAULT_CONFIG_PATH, load_config, save_default_config
 from .notifier import Notifier
 from .scanner import Scanner
@@ -47,6 +48,13 @@ def _build_parser() -> argparse.ArgumentParser:
     logs_p = sub.add_parser("logs", help="Display recent alerts from the audit log.")
     logs_p.add_argument("-n", "--limit", type=int, default=20, help="Maximum number of alerts to show.")
     logs_p.add_argument("-c", "--config", default=None, help="Path to a config file.")
+
+    auto_p = sub.add_parser("autostart", help="Configure EnvGuard to run automatically in the background on login.")
+    auto_sub = auto_p.add_subparsers(dest="autostart_action", required=True)
+    auto_install = auto_sub.add_parser("install", help="Enable auto-run on login and start watching now.")
+    auto_install.add_argument("--no-start", action="store_true", help="Install startup entry without starting immediately.")
+    auto_sub.add_parser("uninstall", help="Disable auto-run on login.")
+    auto_sub.add_parser("status", help="Show whether auto-run is currently enabled.")
 
     return parser
 
@@ -168,6 +176,31 @@ def _cmd_logs(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_autostart(args: argparse.Namespace) -> int:
+    action = args.autostart_action
+    if action == "install":
+        _, message = install_autostart(start_now=not args.no_start)
+        print(f"[envguard] {message}")
+        if not args.no_start:
+            print("[envguard] Background watcher started. You will receive alerts automatically.")
+        return 0
+    if action == "uninstall":
+        entry, removed = uninstall_autostart()
+        if removed:
+            print(f"[envguard] Removed autostart entry: {entry}")
+        else:
+            print(f"[envguard] No autostart entry found at: {entry}")
+        return 0
+    if action == "status":
+        status = autostart_status()
+        state = "enabled" if status["enabled"] else "disabled"
+        print(f"[envguard] Autostart is {state} ({status['os']}).")
+        print(f"    Path:    {status['path']}")
+        print(f"    Command: {status['command']}")
+        return 0
+    return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
@@ -181,6 +214,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_scan(args)
         if args.command == "logs":
             return _cmd_logs(args)
+        if args.command == "autostart":
+            return _cmd_autostart(args)
     except FileNotFoundError as exc:
         print(f"[envguard] {exc}", file=sys.stderr)
         print("[envguard] Run 'envguard init' first to generate a configuration.", file=sys.stderr)
@@ -188,4 +223,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
 
-    parser.print_
+    parser.print_help()
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
