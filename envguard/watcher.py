@@ -154,6 +154,22 @@ class EnvGuardWatcher:
                 severity="info",
                 message=f"Allowlisted process '{p.name}' (pid {p.pid}) touched '{base}'",
             )
+        else:
+            # No process could be attributed. This happens when the file
+            # handle was already closed by the time we inspected it, or when
+            # psutil.open_files() raised AccessDenied (common on Windows
+            # without admin privileges). The event still occurred on a
+            # watched secret, so we log it as unattributed rather than
+            # silently ignoring it.
+            self.notifier.dispatch(
+                file_path=path,
+                event_type=event_type,
+                process_name="unknown",
+                pid=0,
+                parent_process="unknown",
+                severity="warning",
+                message=f"Unattributed event on secret '{base}' (no process could be identified)",
+            )
 
     def _snapshot_mtimes(self) -> dict[str, tuple[float, int]]:
         """Snapshot (mtime, size) for every currently-matched secret file."""
