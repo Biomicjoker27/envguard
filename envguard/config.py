@@ -30,17 +30,8 @@ DEFAULT_IGNORE_GLOBS: list[str] = [
     "**/.tox/**",
     "**/.mypy_cache/**",
     "**/.ruff_cache/**",
-    # Noisy browser runtime/cache churn (avoids constant alerts during normal browsing).
-    "**/Google/Chrome/User Data/Default/Local Storage/**",
-    "**/Google/Chrome/User Data/Default/Secure Preferences*",
-    "**/Google/Chrome/User Data/Default/Cache/**",
-    "**/Google/Chrome/User Data/Default/Code Cache/**",
-    "**/Google/Chrome/User Data/Default/GPUCache/**",
-    "**/Google/Chrome/User Data/Default/Sessions/**",
-    "**/Google/Chrome/User Data/Default/Network/**",
-    "**/Google/Chrome/User Data/Default/Cookies*",
-    "**/Google/Chrome/User Data/Default/TransportSecurity*",
-    "**/Google/Chrome/User Data/Default/Reporting and NEL*",
+    # Ignore Chrome/Edge user data churn to prevent constant popups during normal browsing.
+    "**/Google/Chrome/User Data/**",
     "**/Microsoft/Edge/User Data/Default/Local Storage/**",
     "**/Microsoft/Edge/User Data/Default/Cache/**",
     "**/Microsoft/Edge/User Data/Default/Code Cache/**",
@@ -153,10 +144,10 @@ class Config:
 
     def is_ignored(self, path: str) -> bool:
         """Return ``True`` if *path* should be excluded from monitoring."""
-        normalized = os.path.normpath(os.path.expanduser(path))
-        parts = {p for p in normalized.replace("\\", "/").split("/") if p}
+        normalized = os.path.normpath(os.path.expanduser(path)).replace("\\", "/")
+        parts = {p for p in normalized.split("/") if p}
         for glob_pattern in self.ignore_globs:
-            expanded = os.path.expanduser(glob_pattern)
+            expanded = os.path.expanduser(glob_pattern).replace("\\", "/")
             if fnmatch.fnmatch(normalized, expanded):
                 return True
 
