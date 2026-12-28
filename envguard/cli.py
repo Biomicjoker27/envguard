@@ -49,7 +49,7 @@ def _build_parser() -> argparse.ArgumentParser:
     logs_p.add_argument("-n", "--limit", type=int, default=20, help="Maximum number of alerts to show.")
     logs_p.add_argument("-c", "--config", default=None, help="Path to a config file.")
 
-    auto_p = sub.add_parser("autostart", help="Configure EnvGuard to run automatically in the background on login.")
+    auto_p = sub.add_parser("autostart", help="Configure EnvGuard to run automatically on login (elevated on Windows).")
     auto_sub = auto_p.add_subparsers(dest="autostart_action", required=True)
     auto_install = auto_sub.add_parser("install", help="Enable auto-run on login and start watching now.")
     auto_install.add_argument("--no-start", action="store_true", help="Install startup entry without starting immediately.")
@@ -216,6 +216,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _cmd_logs(args)
         if args.command == "autostart":
             return _cmd_autostart(args)
+    except PermissionError as exc:
+        print(f"[envguard] {exc}", file=sys.stderr)
+        return 3
     except FileNotFoundError as exc:
         print(f"[envguard] {exc}", file=sys.stderr)
         print("[envguard] Run 'envguard init' first to generate a configuration.", file=sys.stderr)
