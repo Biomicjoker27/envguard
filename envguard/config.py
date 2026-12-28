@@ -30,6 +30,16 @@ DEFAULT_IGNORE_GLOBS: list[str] = [
     "**/.tox/**",
     "**/.mypy_cache/**",
     "**/.ruff_cache/**",
+    # Noisy browser runtime/cache churn (avoids constant alerts during normal browsing).
+    "**/Google/Chrome/User Data/Default/Local Storage/**",
+    "**/Google/Chrome/User Data/Default/Secure Preferences*",
+    "**/Google/Chrome/User Data/Default/Cache/**",
+    "**/Google/Chrome/User Data/Default/Code Cache/**",
+    "**/Google/Chrome/User Data/Default/GPUCache/**",
+    "**/Google/Chrome/User Data/Default/Sessions/**",
+    "**/Microsoft/Edge/User Data/Default/Local Storage/**",
+    "**/Microsoft/Edge/User Data/Default/Cache/**",
+    "**/Microsoft/Edge/User Data/Default/Code Cache/**",
 ]
 
 # Processes considered safe to touch watched secrets during normal development.
@@ -40,6 +50,9 @@ DEFAULT_ALLOWLIST: list[str] = [
     "node", "node.exe",
     "git", "git.exe",
     "iterm2", "Terminal", "WindowsTerminal", "explorer",
+    "chrome", "chrome.exe",
+    "msedge", "msedge.exe",
+    "firefox", "firefox.exe",
 ]
 
 
